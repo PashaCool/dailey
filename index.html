@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f4ff">
+  <title>МУЖ В КУРСЕ</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">МУЖ В КУРСЕ</div>
+      <button class="icon-btn" id="menuBtn" aria-label="Настройки" title="Настройки">⋯</button>
+    </header>
+
+    <main class="content">
+      <section id="calendarView" class="view active">
+        <div class="month-bar">
+          <button class="nav-btn" id="prevMonth" aria-label="Предыдущий месяц">‹</button>
+          <div class="month-label" id="monthLabel">Декабрь 2026</div>
+          <button class="nav-btn" id="nextMonth" aria-label="Следующий месяц">›</button>
+        </div>
+
+        <div class="weekdays" id="weekdays"></div>
+        <div class="grid" id="calendarGrid"></div>
+
+        <div class="legend" id="legend"></div>
+
+        <div class="hint" id="calendarHint" hidden></div>
+      </section>
+
+      <section id="profileView" class="view">
+        <h1 class="title">Профиль заботы</h1>
+        <p class="sub">Пара минут — и забота станет точнее</p>
+        <form id="profileForm" autocomplete="off">
+          <label class="field">
+            <span>Любимые цветы</span>
+            <input name="flowers" placeholder="пионы, тюльпаны">
+          </label>
+          <label class="field">
+            <span>Сладости</span>
+            <input name="sweets" placeholder="горький шоколад, мармелад">
+          </label>
+          <label class="field">
+            <span>Любимые блюда</span>
+            <input name="foods" placeholder="паста, том-ям, сырники">
+          </label>
+          <label class="field">
+            <span>Не ест / аллергии</span>
+            <input name="avoid" placeholder="орехи, кинза">
+          </label>
+          <label class="field">
+            <span>Как поддержать в трудный день</span>
+            <textarea name="support" rows="2" placeholder="обнять, не спорить, дать побыть одной"></textarea>
+          </label>
+          <label class="field">
+            <span>Приятные мелочи</span>
+            <input name="extras" placeholder="книги, свечи, кофе">
+          </label>
+          <button type="submit" class="btn primary wide">Сохранить</button>
+          <p class="footnote">Можно менять в любой момент</p>
+        </form>
+      </section>
+    </main>
+
+    <nav class="tabbar">
+      <button class="tab active" data-view="calendar">Календарь</button>
+      <button class="tab" data-view="profile">Профиль</button>
+    </nav>
+  </div>
+
+  <!-- Day sheet -->
+  <div class="backdrop" id="sheetBackdrop" hidden></div>
+  <div class="sheet" id="daySheet" hidden role="dialog" aria-modal="true">
+    <div class="grabber"></div>
+    <div class="sheet-head">
+      <h2 id="sheetDate">4 декабря</h2>
+      <span class="phase-badge" id="sheetPhase"></span>
+    </div>
+    <ul class="tips" id="sheetTips"></ul>
+    <div class="mark-block">
+      <div class="mark-title">Отметить на этот день</div>
+      <div class="phase-picker" id="phasePicker"></div>
+      <div class="mark-actions">
+        <button class="btn primary" id="markStart">Начало</button>
+        <button class="btn ghost" id="markEnd">Конец</button>
+        <button class="btn link" id="clearMark">Убрать</button>
+      </div>
+      <button class="btn link add-phase" id="addPhaseBtn">+ Добавить фазу</button>
+    </div>
+  </div>
+
+  <!-- Settings -->
+  <div class="backdrop" id="settingsBackdrop" hidden></div>
+  <div class="modal" id="settingsModal" hidden role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2>Настройки</h2>
+      <button class="icon-btn" id="closeSettings" aria-label="Закрыть">✕</button>
+    </div>
+    <div class="modal-body">
+      <label class="field row">
+        <span>Средняя длина цикла</span>
+        <input type="number" min="15" max="60" id="cycleLength">
+      </label>
+      <label class="field row">
+        <span>Длительность месячных</span>
+        <input type="number" min="1" max="10" id="periodLength">
+      </label>
+      <div class="modal-actions">
+        <button class="btn ghost" id="importFloBtn">Импорт из Flo</button>
+        <button class="btn ghost" id="exportBtn">Экспорт данных</button>
+        <button class="btn ghost" id="importJsonBtn">Импорт данных</button>
+      </div>
+      <div class="modal-actions">
+        <button class="btn ghost" id="demoBtn">Заполнить примером</button>
+        <button class="btn ghost danger" id="resetBtn">Сбросить всё</button>
+      </div>
+      <p class="footnote">Данные пока хранятся на этом устройстве. Синхронизация между двумя телефонами — следующий шаг.</p>
+    </div>
+  </div>
+
+  <!-- Flo import date picker -->
+  <div class="backdrop" id="importBackdrop" hidden></div>
+  <div class="modal" id="importModal" hidden role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2>Импорт из Flo</h2>
+      <button class="icon-btn" id="closeImport" aria-label="Закрыть">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="sub" id="importHint">Выберите даты, которые были началом месячных.</p>
+      <div class="chips" id="dateChips"></div>
+      <div class="modal-actions">
+        <button class="btn ghost" id="selectAllDates">Выбрать все</button>
+        <button class="btn primary" id="applyDates">Добавить выбранные</button>
+      </div>
+      <p class="footnote" id="importNote"></p>
+    </div>
+  </div>
+
+  <!-- Custom phase -->
+  <div class="backdrop" id="phaseBackdrop" hidden></div>
+  <div class="modal" id="phaseModal" hidden role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2>Своя фаза</h2>
+      <button class="icon-btn" id="closePhase" aria-label="Закрыть">✕</button>
+    </div>
+    <div class="modal-body">
+      <label class="field">
+        <span>Название</span>
+        <input id="newPhaseName" maxlength="24" placeholder="например, ПМС">
+      </label>
+      <div class="field">
+        <span>Цвет</span>
+        <div class="swatches" id="colorSwatches"></div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn primary" id="createPhase">Добавить фазу</button>
+      </div>
+      <div class="custom-list" id="customPhaseList"></div>
+    </div>
+  </div>
+
+  <input type="file" id="floFile" accept=".json,.csv,.txt,.html,.xml" hidden>
+  <input type="file" id="jsonFile" accept=".json" hidden>
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="lib/cycle.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

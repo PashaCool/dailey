@@ -1,0 +1,10 @@
+{
+  "name": "muzh-v-kurse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Telegram Mini App: календарь заботы о партнёрше",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/cycle.test.js"
+  }
+}
