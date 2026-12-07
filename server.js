@@ -41,5 +41,5 @@ const server = http.createServer(function (req, res) {
 });
 
 server.listen(port, function () {
-  console.log('МУЖ В КУРСЕ: http://localhost:' + port);
+  console.log('Календарь заботы: http://localhost:' + port);
 });

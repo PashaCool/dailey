@@ -2,7 +2,7 @@
   'use strict';
 
   var Cycle = window.Cycle;
-  var STORAGE_KEY = 'muzh-v-kurse:v1';
+  var STORAGE_KEY = 'care-calendar:v1';
 
   var MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
   var MONTHS_NOM = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
@@ -502,7 +502,7 @@
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = 'muzh-v-kurse-backup.json';
+    a.download = 'care-calendar-backup.json';
     document.body.appendChild(a);
     a.click();
     a.remove();
