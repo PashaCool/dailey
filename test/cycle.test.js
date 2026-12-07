@@ -51,6 +51,46 @@ test('manual spans override auto phases and custom phases resolve', function () 
   assert.equal(Cycle.resolvePhase('2026-12-19', spans, auto), 'luteal');
 });
 
+test('manual period end trims the predicted period', function () {
+  const model = Cycle.buildModel({ starts: ['2026-12-03'], cycleLength: 28, periodLength: 5 });
+  const auto = Cycle.buildDayMap(model, '2026-12-01', '2027-01-05');
+  const eff = Cycle.buildEffectiveMap(auto, [{ type: 'period', start: '2026-12-03', end: '2026-12-04' }], 5);
+  assert.equal(eff['2026-12-03'], 'period');
+  assert.equal(eff['2026-12-04'], 'period');
+  assert.equal(eff['2026-12-05'], undefined);
+  assert.equal(eff['2026-12-06'], undefined);
+  // next predicted cycle is untouched
+  assert.equal(eff['2026-12-31'], 'period');
+});
+
+test('manual period start without end paints a single day', function () {
+  const model = Cycle.buildModel({ starts: ['2026-12-03'], cycleLength: 28, periodLength: 5 });
+  const auto = Cycle.buildDayMap(model, '2026-12-01', '2027-01-05');
+  const eff = Cycle.buildEffectiveMap(auto, [{ type: 'period', start: '2026-12-03', end: null }], 5);
+  assert.equal(eff['2026-12-03'], 'period');
+  assert.equal(eff['2026-12-04'], undefined);
+  assert.equal(eff['2026-12-07'], undefined);
+});
+
+test('manual period longer than predicted extends the block', function () {
+  const model = Cycle.buildModel({ starts: ['2026-12-03'], cycleLength: 28, periodLength: 5 });
+  const auto = Cycle.buildDayMap(model, '2026-12-01', '2027-01-05');
+  const eff = Cycle.buildEffectiveMap(auto, [{ type: 'period', start: '2026-12-03', end: '2026-12-09' }], 5);
+  for (let d = 3; d <= 9; d++) {
+    assert.equal(eff['2026-12-' + String(d).padStart(2, '0')], 'period');
+  }
+  assert.equal(eff['2026-12-10'], undefined);
+});
+
+test('custom span overrides predicted luteal and ovulation days', function () {
+  const model = Cycle.buildModel({ starts: ['2026-12-03'], cycleLength: 28, periodLength: 5 });
+  const auto = Cycle.buildDayMap(model, '2026-12-01', '2027-01-05');
+  const eff = Cycle.buildEffectiveMap(auto, [{ type: 'custom', start: '2026-12-16', end: '2026-12-18' }], 5);
+  assert.equal(eff['2026-12-16'], 'custom');
+  assert.equal(eff['2026-12-17'], 'custom');
+  assert.equal(eff['2026-12-18'], 'custom');
+});
+
 test('upcoming finds next period and ovulation', function () {
   const model = Cycle.buildModel({ starts: ['2026-12-03'], cycleLength: 28, periodLength: 5 });
   const up = Cycle.upcoming(model, '2026-12-10');

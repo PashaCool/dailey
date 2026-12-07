@@ -326,6 +326,17 @@ button, input, textarea { font-family: inherit; }
 .phase-badge.luteal { background: #ece6ff; color: var(--luteal); }
 .phase-badge.ovulation { background: #e0efff; color: var(--ovulation); }
 
+.span-info {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b6683;
+  background: #f7f6fb;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 12px;
+  margin: 6px 0 2px;
+}
+
 .tips { list-style: none; margin: 10px 0 16px; padding: 0; }
 .tips li {
   font-size: 13px;

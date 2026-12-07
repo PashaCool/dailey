@@ -52,11 +52,44 @@
   function load() {
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return defaults();
-      return sanitize(JSON.parse(raw));
+      if (raw) return sanitize(JSON.parse(raw));
+      var adopted = adoptExisting();
+      if (adopted) return adopted;
+      return defaults();
     } catch (e) {
       return defaults();
     }
+  }
+
+  // One-time pickup of data saved by earlier builds under another key.
+  // Looks at the shape of the stored value, so no old key name is hardcoded.
+  function looksLikeState(obj) {
+    if (!obj || typeof obj !== 'object') return false;
+    if (Array.isArray(obj.spans) || Array.isArray(obj.periods)) return true;
+    if (obj.profile && typeof obj.profile === 'object') return true;
+    if (Array.isArray(obj.phaseTypes)) return true;
+    return false;
+  }
+
+  function adoptExisting() {
+    var best = null;
+    var bestKey = null;
+    for (var i = 0; i < localStorage.length; i++) {
+      var key = localStorage.key(i);
+      if (!key || key === STORAGE_KEY) continue;
+      try {
+        var parsed = JSON.parse(localStorage.getItem(key));
+        if (!looksLikeState(parsed)) continue;
+        var clean = sanitize(parsed);
+        if (!best || clean.spans.length > best.spans.length) { best = clean; bestKey = key; }
+      } catch (e) { /* stored value is not JSON from this app */ }
+    }
+    if (!best) return null;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(best));
+      if (bestKey) localStorage.removeItem(bestKey);
+    } catch (e) { /* ignore */ }
+    return best;
   }
 
   function sanitize(parsed) {
@@ -181,6 +214,47 @@
     return state.spans.some(function (s) { return s.type === 'period' && s.start === iso; });
   }
 
+  function periodWindowEnd(s) {
+    return s.end || (s.type === 'period' ? Cycle.addDays(s.start, state.settings.periodLength - 1) : s.start);
+  }
+
+  function spanAt(iso, type) {
+    var found = null;
+    state.spans.forEach(function (s) {
+      if (type && s.type !== type) return;
+      if (iso >= s.start && iso <= periodWindowEnd(s)) found = s;
+    });
+    return found;
+  }
+
+  function spanLimitDays(type) {
+    return type === 'period' ? 10 : 45;
+  }
+
+  function latestSpan(iso, type, onlyOpen) {
+    var list = state.spans.filter(function (s) {
+      if (s.start > iso) return false;
+      if (type && s.type !== type) return false;
+      if (onlyOpen && s.end) return false;
+      return Cycle.diffDays(s.start, iso) <= spanLimitDays(s.type);
+    });
+    list.sort(function (a, b) { return a.start < b.start ? 1 : (a.start > b.start ? -1 : 0); });
+    return list[0] || null;
+  }
+
+  function spanLabel(s) {
+    var end = s.end || s.start;
+    var n = Cycle.diffDays(s.start, end) + 1;
+    return formatShort(s.start) + (n > 1 ? ' - ' + formatShort(end) : '') +
+      ' · ' + n + ' ' + plural(n, 'день', 'дня', 'дней');
+  }
+
+  function effectiveMap(from, to) {
+    var model = getModel();
+    var auto = Cycle.buildDayMap(model, from, to);
+    return { model: model, map: Cycle.buildEffectiveMap(auto, state.spans, state.settings.periodLength) };
+  }
+
   /* ---------- Calendar ---------- */
 
   function renderWeekdays() {
@@ -202,8 +276,8 @@
     var from = Cycle.toISO(new Date(viewYear, viewMonth, 1));
     var to = Cycle.toISO(new Date(viewYear, viewMonth, daysInMonth));
 
-    var model = getModel();
-    var autoMap = Cycle.buildDayMap(model, from, to);
+    var data = effectiveMap(from, to);
+    var model = data.model;
     var today = Cycle.todayISO();
     var html = '';
     var i;
@@ -212,7 +286,7 @@
 
     for (var d = 1; d <= daysInMonth; d++) {
       var iso = Cycle.toISO(new Date(viewYear, viewMonth, d));
-      var phaseId = Cycle.resolvePhase(iso, state.spans, autoMap);
+      var phaseId = data.map[iso] || null;
       var phase = phaseId ? phaseById(phaseId) : null;
       var cls = 'day';
       if (phase) cls += ' hasphase';
@@ -292,23 +366,35 @@
     }).join('');
   }
 
-  function openDay(iso) {
-    selectedISO = iso;
-    var autoMap = Cycle.buildDayMap(getModel(), Cycle.addDays(iso, -2), Cycle.addDays(iso, 2));
-    var phaseId = Cycle.resolvePhase(iso, state.spans, autoMap);
-    sheetPhase = phaseId || (state.phaseTypes[0] ? state.phaseTypes[0].id : 'period');
-
+  function applySheetPhase(phaseId) {
     var phase = phaseId ? phaseById(phaseId) : null;
-    $('sheetDate').textContent = formatDate(iso);
-
     var badge = $('sheetPhase');
     badge.textContent = phase ? phase.name : 'Обычный день';
     badge.className = 'phase-badge';
     badge.style.background = phase ? phase.color + '22' : '';
     badge.style.color = phase ? phase.color : '';
-
     renderTips(phaseId);
+  }
+
+  function renderSpanInfo() {
+    var el = $('spanInfo');
+    var span = spanAt(selectedISO, sheetPhase) || spanAt(selectedISO, null);
+    if (!span) { el.hidden = true; el.textContent = ''; return; }
+    var ph = phaseById(span.type);
+    el.hidden = false;
+    el.textContent = (ph ? ph.name : 'Фаза') + ': ' + spanLabel(span) + (span.end ? '' : ' · конец не отмечен');
+  }
+
+  function openDay(iso) {
+    selectedISO = iso;
+    var data = effectiveMap(Cycle.addDays(iso, -2), Cycle.addDays(iso, 2));
+    var phaseId = data.map[iso] || null;
+    sheetPhase = phaseId || (state.phaseTypes[0] ? state.phaseTypes[0].id : 'period');
+
+    $('sheetDate').textContent = formatDate(iso);
+    applySheetPhase(sheetPhase);
     renderPhasePicker();
+    renderSpanInfo();
 
     $('sheetBackdrop').hidden = false;
     $('daySheet').hidden = false;
@@ -322,49 +408,67 @@
   function markStart() {
     var iso = selectedISO;
     var type = sheetPhase;
-    var exists = state.spans.some(function (s) { return s.type === type && s.start === iso; });
-    if (exists) { toast('Начало уже отмечено'); return; }
-    state.spans.push({ id: uid(), type: type, start: iso, end: null });
+    var at = spanAt(iso, type);
+    if (at) {
+      if (at.start === iso) { toast('Начало уже отмечено'); return; }
+      at.start = iso;
+      if (at.end && at.end < iso) at.end = null;
+      save();
+      renderCalendar();
+      openDay(iso);
+      toast('Начало сдвинуто: ' + spanLabel(at));
+      return;
+    }
+    var next = null;
+    state.spans.forEach(function (s) {
+      if (s.type !== type || s.start < iso) return;
+      if (Cycle.diffDays(iso, s.start) > spanLimitDays(s.type)) return;
+      if (!next || s.start < next.start) next = s;
+    });
+    if (next) {
+      next.start = iso;
+      save();
+      renderCalendar();
+      openDay(iso);
+      toast('Начало сдвинуто: ' + spanLabel(next));
+      return;
+    }
+    var span = { id: uid(), type: type, start: iso, end: null };
+    state.spans.push(span);
     save();
     renderCalendar();
     openDay(iso);
-    toast('Начало отмечено');
+    toast('Начало отмечено: ' + spanLabel(span) + '. Отметьте «Конец» в последний день');
   }
 
   function markEnd() {
     var iso = selectedISO;
     var type = sheetPhase;
-    var candidates = state.spans.filter(function (s) { return s.type === type && s.start < iso; });
-    if (!candidates.length) { toast('Сначала отметьте начало этой фазы'); return; }
-    candidates.sort(function (a, b) { return a.start < b.start ? 1 : -1; });
-    var span = candidates[0];
-    if (span.end === iso) { toast('Конец уже отмечен'); return; }
+    var span = latestSpan(iso, type, true) || latestSpan(iso, type);
+    if (!span) {
+      var open = latestSpan(iso, null, true);
+      if (open) { span = open; sheetPhase = open.type; }
+    }
+    if (!span) {
+      toast('Сначала отметьте начало: выберите день и нажмите «Начало»');
+      return;
+    }
     span.end = iso;
     save();
     renderCalendar();
     openDay(iso);
-    toast('Конец отмечен');
+    toast('Конец: ' + spanLabel(span));
   }
 
   function clearMark() {
     var iso = selectedISO;
-    var type = sheetPhase;
-    var pl = state.settings.periodLength;
-    var removed = false;
-    state.spans = state.spans.filter(function (s) {
-      if (s.type !== type) return true;
-      var end = s.end || (type === 'period' ? Cycle.addDays(s.start, pl - 1) : s.start);
-      if (iso >= s.start && iso <= end) { removed = true; return false; }
-      return true;
-    });
-    if (removed) {
-      save();
-      renderCalendar();
-      openDay(iso);
-      toast('Отметка убрана');
-    } else {
-      toast('На этот день отметки этой фазы нет');
-    }
+    var span = spanAt(iso, sheetPhase) || spanAt(iso, null);
+    if (!span) { toast('На этот день отметок нет'); return; }
+    state.spans = state.spans.filter(function (s) { return s.id !== span.id; });
+    save();
+    renderCalendar();
+    openDay(iso);
+    toast('Отметка убрана');
   }
 
   /* ---------- Custom phases ---------- */
@@ -660,6 +764,8 @@
       if (!chip) return;
       sheetPhase = chip.dataset.phase;
       renderPhasePicker();
+      applySheetPhase(sheetPhase);
+      renderSpanInfo();
     });
 
     $('profileForm').addEventListener('submit', saveProfile);
